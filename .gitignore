@@ -1,0 +1,19 @@
+# Secrets & local runtime artifacts
+.env
+.secret_key
+travel_planner.db
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

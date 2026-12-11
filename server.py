@@ -1,0 +1,433 @@
+"""
+Mist & Pine — Smart Local Travel Planner Backend (Python Flask + SQLite)
+------------------------------------------------------------------------
+Serves index.html and provides secure user accounts (hashed passwords)
+plus SQLite-backed Saved Trips directly on your PC.
+
+How to run:
+  1. Put this file (server.py) in the SAME folder as index.html
+  2. Install Flask once:   pip install flask
+  3. Run the server:       python server.py
+  4. Open in browser:      http://localhost:8080
+"""
+
+import json
+import os
+import secrets
+import sqlite3
+import urllib.error
+import urllib.request
+from datetime import datetime
+from flask import Flask, jsonify, request, send_from_directory, session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+DB_PATH = os.path.join(BASE_DIR, "travel_planner.db")
+
+
+def load_dotenv_key(key_name="GEMINI_API_KEY"):
+    """Read GEMINI_API_KEY from environment or a local .env file."""
+    val = os.environ.get(key_name, "").strip()
+    if val:
+        return val
+    env_path = os.path.join(BASE_DIR, ".env")
+    if os.path.exists(env_path):
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                if k.strip() == key_name:
+                    return v.strip().strip('"').strip("'")
+    return ""
+
+
+# Serve only the dedicated static/ folder so .env, .secret_key, and SQLite DB are never exposed
+app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="/static")
+# Persistent secret key so user login cookies survive server restarts
+SECRET_KEY_PATH = os.path.join(BASE_DIR, ".secret_key")
+if os.path.exists(SECRET_KEY_PATH):
+    with open(SECRET_KEY_PATH, "r", encoding="utf-8") as f:
+        app.secret_key = f.read().strip()
+else:
+    app.secret_key = secrets.token_hex(32)
+    with open(SECRET_KEY_PATH, "w", encoding="utf-8") as f:
+        f.write(app.secret_key)
+
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+
+def get_db():
+    """Open a SQLite connection with dictionary-style row access."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    """Create the users and trips tables if they do not exist yet."""
+    with get_db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS trips (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                trip_name TEXT NOT NULL,
+                start_hub TEXT NOT NULL,
+                duration_days INTEGER NOT NULL,
+                destinations TEXT NOT NULL,
+                budget TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# FRONTEND ROUTE (Serves index.html at http://localhost:8080/)
+# ---------------------------------------------------------------------------
+@app.route("/", methods=["GET"])
+def serve_index():
+    return send_from_directory(BASE_DIR, "index.html")
+
+
+# ---------------------------------------------------------------------------
+# HEALTH CHECK ROUTE (Frontend uses this to detect SQLite & AI status)
+# ---------------------------------------------------------------------------
+@app.route("/api/health", methods=["GET"])
+def api_health():
+    api_key = load_dotenv_key("GEMINI_API_KEY")
+    return jsonify(
+        {
+            "status": "ok",
+            "database": "sqlite",
+            "ai_configured": bool(api_key),
+        }
+    ), 200
+
+
+# ---------------------------------------------------------------------------
+# AI LOCAL GUIDE ROUTE (Proxies to Gemini API safely from your PC)
+# ---------------------------------------------------------------------------
+@app.route("/api/ai-guide", methods=["POST"])
+def api_ai_guide():
+    api_key = load_dotenv_key("GEMINI_API_KEY")
+    if not api_key:
+        return jsonify(
+            {
+                "error": (
+                    "**Setup Needed:** `GEMINI_API_KEY` is not configured yet.\n\n"
+                    "1. Get a free API key from Google AI Studio (`aistudio.google.com`).\n"
+                    "2. Create a file named `.env` in the same folder as `server.py`.\n"
+                    "3. Add this line: `GEMINI_API_KEY=your_actual_key_here`\n"
+                    "4. Restart `python server.py`."
+                )
+            }
+        ), 400
+
+    data = request.get_json(silent=True) or {}
+    message = (data.get("message") or "").strip()
+    history = data.get("history") or []
+    context = data.get("context") or {}
+
+    if not message:
+        return jsonify({"error": "Please enter a question for the AI Local Guide."}), 400
+
+    hub = context.get("hub", "Siliguri Junction")
+    days = context.get("days", 3)
+    pinned_places = context.get("pinnedPlaces") or []
+    pinned_str = ", ".join(pinned_places) if pinned_places else "None pinned yet"
+
+    system_instruction = (
+        "You are 'Mist & Pine Smart Hill Guide', an expert local travel planner for Siliguri, "
+        "New Jalpaiguri (NJP), Bagdogra (IXB), Darjeeling, Kurseong, Mirik, Kalimpong, and offbeat North Bengal villages.\n"
+        f"User's current trip context: Starting hub = {hub}; Duration = {days} day(s); Pinned places = {pinned_str}.\n"
+        "Give accurate, practical local logistics, realistic INR (₹) fares, highway notes (Rohini Rd vs NH110 vs Mirik Rd), "
+        "and concise bullet points."
+    )
+
+    contents = []
+    for item in history[-6:]:
+        role = "model" if item.get("role") == "assistant" else "user"
+        text = (item.get("text") or "").strip()
+        if text:
+            contents.append({"role": role, "parts": [{"text": text}]})
+    contents.append({"role": "user", "parts": [{"text": message}]})
+
+    payload = {
+        "contents": contents,
+        "systemInstruction": {"parts": [{"text": system_instruction}]},
+    }
+
+    last_error = "Could not reach Gemini API."
+    for model_name in ("gemini-3-flash-preview", "gemini-2.5-flash"):
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model_name}:generateContent?key={api_key}"
+        )
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+            reply = (
+                result.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])[0]
+                .get("text", "")
+            )
+            if not reply:
+                return jsonify({"error": "Gemini returned an empty response. Please try again."}), 502
+            return jsonify({"reply": reply}), 200
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            detail = ""
+            try:
+                detail = json.loads(err_body).get("error", {}).get("message", "")
+            except Exception:
+                pass
+            if e.code == 404 and model_name == "gemini-3-flash-preview":
+                continue
+            last_error = f"Gemini API error (HTTP {e.code}){': ' + detail if detail else '. Please verify your GEMINI_API_KEY.'}"
+            break
+        except Exception as e:
+            last_error = f"Could not reach Gemini API: {str(e)}"
+            break
+
+    return jsonify({"error": last_error}), 502
+
+
+# ---------------------------------------------------------------------------
+# AUTHENTICATION ROUTES
+# ---------------------------------------------------------------------------
+@app.route("/api/me", methods=["GET"])
+def api_me():
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({"user": None}), 200
+
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, name, email FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+
+    if not row:
+        session.clear()
+        return jsonify({"user": None}), 200
+
+    return jsonify({"user": dict(row)}), 200
+
+
+@app.route("/api/register", methods=["POST"])
+def api_register():
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
+
+    if not name:
+        return jsonify({"error": "Full name is required."}), 400
+    if not email or "@" not in email:
+        return jsonify({"error": "A valid email address is required."}), 400
+    if len(password) < 4:
+        return jsonify({"error": "Password must be at least 4 characters."}), 400
+
+    password_hash = generate_password_hash(password)
+    created_at = datetime.now().strftime("%d %b %Y, %I:%M %p")
+
+    try:
+        with get_db() as conn:
+            cur = conn.execute(
+                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                (name, email, password_hash, created_at),
+            )
+            conn.commit()
+            user_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "An account with this email already exists."}), 409
+
+    session["user_id"] = user_id
+    return jsonify({"user": {"id": user_id, "name": name, "email": email}}), 201
+
+
+@app.route("/api/login", methods=["POST"])
+def api_login():
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
+
+    if not email or not password:
+        return jsonify({"error": "Email and password are required."}), 400
+
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, name, email, password_hash FROM users WHERE email = ?",
+            (email,),
+        ).fetchone()
+
+    if not row or not check_password_hash(row["password_hash"], password):
+        return jsonify({"error": "Invalid email or password."}), 401
+
+    session["user_id"] = row["id"]
+    return jsonify(
+        {"user": {"id": row["id"], "name": row["name"], "email": row["email"]}}
+    ), 200
+
+
+@app.route("/api/logout", methods=["POST"])
+def api_logout():
+    session.clear()
+    return jsonify({"ok": True}), 200
+
+
+# ---------------------------------------------------------------------------
+# SAVED TRIPS ROUTES
+# ---------------------------------------------------------------------------
+@app.route("/api/trips", methods=["GET"])
+def api_get_trips():
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({"error": "Please log in first."}), 401
+
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, trip_name, start_hub, duration_days, destinations, budget, created_at
+            FROM trips
+            WHERE user_id = ?
+            ORDER BY id DESC
+            """,
+            (user_id,),
+        ).fetchall()
+
+    trips = []
+    for r in rows:
+        try:
+            pinned_ids = json.loads(r["destinations"])
+            if not isinstance(pinned_ids, list):
+                pinned_ids = []
+        except (ValueError, TypeError):
+            pinned_ids = []
+
+        try:
+            budget_data = json.loads(r["budget"])
+            if not isinstance(budget_data, dict):
+                budget_data = {}
+        except (ValueError, TypeError):
+            budget_data = {}
+
+        trips.append(
+            {
+                "id": r["id"],
+                "title": r["trip_name"],
+                "hub": r["start_hub"],
+                "days": r["duration_days"],
+                "pinnedIds": pinned_ids,
+                "budget": budget_data,
+                "createdAt": r["created_at"],
+            }
+        )
+
+    return jsonify({"trips": trips}), 200
+
+
+@app.route("/api/trips", methods=["POST"])
+def api_create_trip():
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({"error": "Please log in to save trips."}), 401
+
+    data = request.get_json(silent=True) or {}
+    trip_name = (data.get("title") or data.get("trip_name") or "My Siliguri & Darjeeling Trip").strip()
+    start_hub = (data.get("hub") or data.get("start_hub") or "Siliguri Junction / Hill Cart Rd").strip()
+    try:
+        duration_days = max(1, min(30, int(data.get("days") or data.get("duration_days") or 3)))
+    except (ValueError, TypeError):
+        duration_days = 3
+    destinations = data.get("pinnedIds") if "pinnedIds" in data else (data.get("destinations") or [])
+    if not isinstance(destinations, list):
+        destinations = []
+    budget = data.get("budget") if isinstance(data.get("budget"), dict) else {}
+    created_at = datetime.now().strftime("%d %b %Y")
+
+    with get_db() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO trips (user_id, trip_name, start_hub, duration_days, destinations, budget, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                trip_name,
+                start_hub,
+                duration_days,
+                json.dumps(destinations),
+                json.dumps(budget),
+                created_at,
+            ),
+        )
+        conn.commit()
+        trip_id = cur.lastrowid
+
+    trip = {
+        "id": trip_id,
+        "title": trip_name,
+        "hub": start_hub,
+        "days": duration_days,
+        "pinnedIds": destinations,
+        "budget": budget,
+        "createdAt": created_at,
+    }
+    return jsonify({"trip": trip}), 201
+
+
+@app.route("/api/trips/<int:trip_id>", methods=["DELETE"])
+def api_delete_trip(trip_id):
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({"error": "Please log in first."}), 401
+
+    with get_db() as conn:
+        cur = conn.execute(
+            "DELETE FROM trips WHERE id = ? AND user_id = ?", (trip_id, user_id)
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return jsonify({"error": "Trip not found."}), 404
+
+    return jsonify({"ok": True}), 200
+
+
+if __name__ == "__main__":
+    init_db()
+    ai_status = "Configured" if load_dotenv_key("GEMINI_API_KEY") else "Not set (add GEMINI_API_KEY to .env)"
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", 8080))
+    print("=" * 60)
+    print(" Mist & Pine — Travel Planner Server Running!")
+    print(f" SQLite Database : {DB_PATH}")
+    print(f" Gemini AI Key   : {ai_status}")
+    print(f" Local URL       : http://localhost:{port}")
+    print("=" * 60)
+    app.run(host=host, port=port, debug=False)

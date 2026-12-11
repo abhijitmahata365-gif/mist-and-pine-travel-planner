@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mist &amp; Pine | Smart Local Travel Planner — Siliguri, Darjeeling &amp; Nearby</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="static/js/tailwind-config.js"></script>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="static/css/styles.css" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-tea-500 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Sticky Navigation -->
+  <header class="sticky top-0 z-40 bg-pine-900/95 backdrop-blur-md text-white border-b border-pine-700/40 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between min-h-16 py-2.5 gap-3">
+        <!-- Brand Logo -->
+        <div class="flex items-center gap-3 cursor-pointer shrink-0" onclick="switchTab('explore')">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-tea-500 to-amber-700 flex items-center justify-center shadow-md shrink-0">
+            <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
+              <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 whitespace-nowrap">
+              <span class="font-display font-extrabold text-base sm:text-lg tracking-tight text-white">Mist &amp; Pine</span>
+              <span class="hidden xl:inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-tea-500/20 text-amber-300 border border-amber-400/30">Siliguri–Darjeeling</span>
+            </div>
+            <p class="hidden xl:block text-[11px] text-emerald-200/80 leading-none mt-1 whitespace-nowrap">Smart Foothills &amp; Himalayan Circuit Planner</p>
+          </div>
+        </div>
+
+        <!-- Desktop Navigation Tabs -->
+        <nav class="hidden lg:flex items-center gap-1 bg-pine-950/60 p-1.5 rounded-xl border border-pine-700/40 shrink-0" aria-label="Main Navigation">
+          <button onclick="switchTab('explore')" id="nav-explore" class="nav-btn active px-3 py-2 rounded-lg text-xs xl:text-sm font-medium transition-all flex items-center gap-1.5 whitespace-nowrap bg-pine-700 text-white shadow-sm">
+            <i data-lucide="compass" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <span>Explore (14)</span>
+          </button>
+          <button onclick="switchTab('itinerary')" id="nav-itinerary" class="nav-btn px-3 py-2 rounded-lg text-xs xl:text-sm font-medium text-emerald-100/80 hover:text-white hover:bg-pine-800/70 transition-all flex items-center gap-1.5 whitespace-nowrap">
+            <i data-lucide="route" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+            <span>Route &amp; Itinerary</span>
+            <span id="pinned-badge" class="ml-0.5 px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-tea-500 text-white leading-none">3</span>
+          </button>
+          <button onclick="switchTab('budget')" id="nav-budget" class="nav-btn px-3 py-2 rounded-lg text-xs xl:text-sm font-medium text-emerald-100/80 hover:text-white hover:bg-pine-800/70 transition-all flex items-center gap-1.5 whitespace-nowrap">
+            <i data-lucide="indian-rupee" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+            <span>Budget Estimator</span>
+          </button>
+          <button onclick="switchTab('ai')" id="nav-ai" class="nav-btn px-3 py-2 rounded-lg text-xs xl:text-sm font-medium text-emerald-100/80 hover:text-white hover:bg-pine-800/70 transition-all flex items-center gap-1.5 whitespace-nowrap">
+            <i data-lucide="sparkles" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <span>AI Local Guide</span>
+          </button>
+        </nav>
+
+        <!-- Auth & Quick Trip Controls -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <!-- Guest Auth Buttons (Shown when logged out) -->
+          <div id="auth-guest-controls" class="flex items-center gap-1.5">
+            <button onclick="openAuthModal('login')" class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-pine-800 hover:bg-pine-700 text-emerald-100 text-xs sm:text-sm font-semibold border border-pine-600/40 transition-all whitespace-nowrap">
+              Log In
+            </button>
+            <button onclick="openAuthModal('signup')" class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all whitespace-nowrap">
+              <span class="hidden sm:inline">Create Account</span>
+              <span class="sm:hidden">Sign Up</span>
+            </button>
+          </div>
+
+          <!-- Signed-In User Controls (Shown when logged in) -->
+          <div id="auth-user-controls" class="hidden items-center gap-2">
+            <button onclick="openSavedTripsModal()" title="View your saved trips" class="px-3 py-2 rounded-xl bg-pine-800 hover:bg-pine-700 text-emerald-100 text-xs font-semibold flex items-center gap-1.5 border border-pine-600/40 transition-all whitespace-nowrap">
+              <i data-lucide="folder-heart" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span class="hidden md:inline">Saved Trips</span>
+              <span id="saved-trips-count" class="px-1.5 py-0.5 rounded-full bg-tea-500 text-white text-[10px] font-bold leading-none">0</span>
+            </button>
+            <button onclick="saveTripToAccount()" id="save-cloud-btn" title="Save current pinned spots &amp; itinerary to your account" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all whitespace-nowrap">
+              <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+              <span class="hidden xl:inline">Save Trip</span>
+            </button>
+            <div class="flex items-center gap-2 bg-pine-950/70 border border-pine-700/50 pl-2 pr-2.5 py-1 rounded-xl">
+              <span id="user-avatar-initials" class="w-6 h-6 rounded-lg bg-tea-500 text-white font-bold text-xs flex items-center justify-center uppercase">U</span>
+              <span id="user-display-name" class="hidden sm:inline text-xs font-semibold text-emerald-100 max-w-[95px] truncate">Traveler</span>
+              <button onclick="handleSignOut()" title="Log Out" class="text-emerald-300/80 hover:text-amber-400 transition-colors ml-1 flex items-center gap-1 text-xs font-semibold">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <button onclick="switchTab('itinerary')" class="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-tea-500 hover:bg-tea-600 text-white text-xs sm:text-sm font-semibold shadow-md transition-all whitespace-nowrap">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+            <span class="hidden 2xl:inline">My Trip</span>
+            <span id="header-trip-count" class="bg-pine-950/40 px-1.5 sm:px-2 py-0.5 rounded-full text-xs font-bold">3</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile & Tablet Scrollable Tab Bar -->
+      <div class="flex lg:hidden overflow-x-auto gap-1.5 pb-2.5 pt-1 no-scrollbar">
+        <button onclick="switchTab('explore')" id="m-nav-explore" class="m-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-pine-700 text-white flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="compass" class="w-3.5 h-3.5 text-amber-400"></i> Explore (14)
+        </button>
+        <button onclick="switchTab('itinerary')" id="m-nav-itinerary" class="m-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-pine-800/60 text-emerald-100 flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="route" class="w-3.5 h-3.5"></i> Route &amp; Itinerary
+        </button>
+        <button onclick="switchTab('budget')" id="m-nav-budget" class="m-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-pine-800/60 text-emerald-100 flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="indian-rupee" class="w-3.5 h-3.5"></i> Budget (₹)
+        </button>
+        <button onclick="switchTab('ai')" id="m-nav-ai" class="m-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-pine-800/60 text-emerald-100 flex items-center gap-1.5 whitespace-nowrap">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i> AI Local Guide
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Banner (Compact & Informative) -->
+  <section class="topo-bg text-white relative overflow-hidden border-b border-pine-800">
+    <!-- Decorative Mountain Silhouette SVG -->
+    <svg class="absolute bottom-0 right-0 w-full max-w-3xl opacity-15 pointer-events-none" viewBox="0 0 800 180" fill="none">
+      <path d="M0 180L140 70L240 135L390 25L530 125L650 55L800 180H0Z" fill="#40916c"/>
+      <path d="M120 180L270 85L390 150L540 40L710 180H120Z" fill="#d97706"/>
+    </svg>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11 relative z-10">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+        <div class="max-w-2xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-pine-800/90 border border-pine-600/40 text-xs font-medium text-emerald-200 mb-3">
+            <span class="w-2 h-2 rounded-full bg-tea-500 animate-pulse"></span>
+            Gateway to the Eastern Himalayas • NJP / IXB / Siliguri Hub
+          </div>
+          <h1 class="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight">
+            Plan Your Siliguri, Darjeeling &amp; Foothills Circuit <span class="text-amber-400">Intelligently.</span>
+          </h1>
+          <p class="mt-2.5 text-sm sm:text-base text-emerald-100/85 leading-relaxed">
+            Explore 14 handpicked spots from 10–15 km Siliguri local nature loops (Bengal Safari, Sukna, Salugara) to misty tea gardens in Kurseong, Mirik, and Kanchenjunga viewpoints in Darjeeling.
+          </p>
+        </div>
+
+        <!-- Quick Circuit Stats Card -->
+        <div class="grid grid-cols-3 gap-2.5 sm:gap-3 bg-pine-950/60 backdrop-blur-sm p-3.5 sm:p-4 rounded-2xl border border-pine-700/50 shrink-0">
+          <div class="px-2 sm:px-3 py-1 text-center border-r border-pine-800">
+            <div class="text-xl sm:text-2xl font-extrabold text-amber-400">5</div>
+            <div class="text-[11px] text-emerald-200/80 font-medium">Siliguri Local<br/>(&le;15 km)</div>
+          </div>
+          <div class="px-2 sm:px-3 py-1 text-center border-r border-pine-800">
+            <div class="text-xl sm:text-2xl font-extrabold text-emerald-300">5</div>
+            <div class="text-[11px] text-emerald-200/80 font-medium">Foothills &amp; Tea<br/>(20–50 km)</div>
+          </div>
+          <div class="px-2 sm:px-3 py-1 text-center">
+            <div class="text-xl sm:text-2xl font-extrabold text-white">4</div>
+            <div class="text-[11px] text-emerald-200/80 font-medium">Darjeeling &amp; Offbeat<br/>(65–75 km)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7">
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: EXPLORE DESTINATIONS (14 CURATED SPOTS)                        -->
+    <!-- ===================================================================== -->
+    <section id="panel-explore" class="tab-panel space-y-6">
+      <!-- Search & Filter Controls -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-900/10 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <!-- Search Input -->
+          <div class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-pine-700/60 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              type="text"
+              id="search-input"
+              oninput="renderDestinations()"
+              placeholder="Search place, safari, toy train, tea garden, monastery..."
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-pine-50/70 border border-emerald-900/15 text-sm text-pine-900 placeholder-pine-700/50 focus:outline-none focus:ring-2 focus:ring-pine-700 focus:bg-white transition-all"
+            />
+          </div>
+
+          <!-- Vibe Filter Pills -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-semibold text-pine-700/70 mr-1">Vibe:</span>
+            <button onclick="setVibeFilter('all')" data-vibe="all" class="vibe-pill active px-3 py-1.5 rounded-lg text-xs font-semibold bg-pine-900 text-white transition-all">All Vibes</button>
+            <button onclick="setVibeFilter('Nature & Views')" data-vibe="Nature & Views" class="vibe-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-pine-50 text-pine-800 hover:bg-pine-100 transition-all">Nature &amp; Views</button>
+            <button onclick="setVibeFilter('Wildlife & Tea')" data-vibe="Wildlife & Tea" class="vibe-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-pine-50 text-pine-800 hover:bg-pine-100 transition-all">Wildlife &amp; Tea</button>
+            <button onclick="setVibeFilter('Spiritual & Culture')" data-vibe="Spiritual & Culture" class="vibe-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-pine-50 text-pine-800 hover:bg-pine-100 transition-all">Spiritual &amp; Culture</button>
+          </div>
+        </div>
+
+        <!-- Distance / Zone Filter Pills -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-emerald-900/10">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="setZoneFilter('all')" data-zone="all" class="zone-pill active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-tea-500 text-white shadow-sm transition-all">
+              All (14)
+            </button>
+            <button onclick="setZoneFilter('Siliguri Local')" data-zone="Siliguri Local" class="zone-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-pine-50 text-pine-900 hover:bg-pine-100 border border-emerald-900/10 transition-all">
+              Siliguri Local (10–15 km)
+            </button>
+            <button onclick="setZoneFilter('Foothills & Tea Towns')" data-zone="Foothills & Tea Towns" class="zone-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-pine-50 text-pine-900 hover:bg-pine-100 border border-emerald-900/10 transition-all">
+              Foothills &amp; Tea Towns (20–50 km)
+            </button>
+            <button onclick="setZoneFilter('Darjeeling & Offbeat')" data-zone="Darjeeling & Offbeat" class="zone-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-pine-50 text-pine-900 hover:bg-pine-100 border border-emerald-900/10 transition-all">
+              Darjeeling &amp; Offbeat (65–75 km)
+            </button>
+          </div>
+
+          <div class="text-xs text-pine-700 font-medium">
+            Showing <span id="visible-count" class="font-bold text-pine-900">14</span> of 14 curated destinations
+          </div>
+        </div>
+      </div>
+
+      <!-- Destinations Cards Grid -->
+      <div id="destinations-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: SMART ROUTE & ITINERARY GENERATOR                              -->
+    <!-- ===================================================================== -->
+    <section id="panel-itinerary" class="tab-panel hidden space-y-6">
+      <!-- Planner Configuration Bar -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-900/10">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-emerald-900/10">
+          <div>
+            <h2 class="font-display text-xl font-bold text-pine-900 flex items-center gap-2">
+              <i data-lucide="map" class="w-5 h-5 text-tea-500"></i>
+              Smart Hill Route &amp; Day-by-Day Planner
+            </h2>
+            <p class="text-xs sm:text-sm text-pine-700/80 mt-0.5">
+              Geographically sequenced routes factoring hill switchbacks, Rohini/NH110 shortcuts, and your pinned stops.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openGoogleMapsRoute()" class="px-3.5 py-2 rounded-xl bg-pine-800 hover:bg-pine-900 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all">
+              <i data-lucide="external-link" class="w-3.5 h-3.5 text-amber-400"></i>
+              Open Full Route in Google Maps
+            </button>
+            <button onclick="saveTripToAccount()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all">
+              <i data-lucide="bookmark-check" class="w-3.5 h-3.5 text-amber-300"></i>
+              Save Trip to Account
+            </button>
+            <button onclick="copyItineraryText()" class="px-3.5 py-2 rounded-xl bg-tea-50 hover:bg-tea-100 text-tea-600 border border-tea-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              Copy / Export Plan
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 Smart Selectors -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-pine-700 mb-1.5">Starting Hub</label>
+            <select id="start-hub" onchange="generateItinerary()" class="w-full px-3.5 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm font-medium text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700">
+              <option value="NJP Railway Station">NJP Railway Station (New Jalpaiguri)</option>
+              <option value="Bagdogra Airport (IXB)">Bagdogra Airport (IXB)</option>
+              <option value="Siliguri Junction / Hill Cart Rd" selected>Siliguri Junction / Hill Cart Rd</option>
+              <option value="Darjeeling Chowrasta">Darjeeling Town (Reverse Circuit)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-pine-700 mb-1.5">Trip Duration</label>
+            <select id="trip-duration" onchange="generateItinerary()" class="w-full px-3.5 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm font-medium text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700">
+              <option value="1">1 Day — Siliguri Local Loop (&le;15 km)</option>
+              <option value="2">2 Days — Foothills, Mirik &amp; Kurseong Weekend</option>
+              <option value="3" selected>3 Days — Classic Siliguri + Darjeeling Circuit</option>
+              <option value="5">5 Days — Complete Hills + Offbeat Villages</option>
+              <option value="7">7 Days — Deep North Bengal &amp; Kalimpong Loop</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-pine-700 mb-1.5">Travel Style</label>
+            <select id="travel-style" onchange="generateItinerary()" class="w-full px-3.5 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm font-medium text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700">
+              <option value="Family Comfort" selected>Family Comfort &amp; Scenic Views</option>
+              <option value="Budget Backpacker">Budget Backpacker &amp; Cafes</option>
+              <option value="Offbeat & Tea Trails">Offbeat Villages &amp; Tea Trails</option>
+              <option value="Couple Getaway">Couple Getaway &amp; Heritage</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-pine-700 mb-1.5">Transport Mode</label>
+            <select id="transport-mode" onchange="generateItinerary()" class="w-full px-3.5 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm font-medium text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700">
+              <option value="Private Reserved Cab" selected>Private Reserved Cab (WagonR / Innova)</option>
+              <option value="Shared Sumo / Jeep">Shared Sumo / Syndicate Jeep</option>
+              <option value="Bike / Scooter Rental">Bike / Scooter Rental (Siliguri Hub)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Pinned Custom Destinations Strip -->
+        <div class="mt-5 pt-4 border-t border-emerald-900/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-pine-800 flex items-center gap-1">
+              <i data-lucide="pin" class="w-3.5 h-3.5 text-tea-500"></i> Pinned Spots:
+            </span>
+            <div id="pinned-chips" class="flex flex-wrap gap-1.5">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+          <button onclick="switchTab('explore')" class="text-xs font-semibold text-tea-600 hover:text-tea-500 underline shrink-0">
+            + Pin more from 14 spots
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive SVG Circuit Schematic Map -->
+      <div class="bg-pine-900 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-pine-700/50">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Live Elevation &amp; Highway Topology</span>
+            <h3 class="font-display text-lg font-bold">Siliguri Foothills &rarr; Eastern Himalayan Circuit Map</h3>
+          </div>
+          <div class="flex items-center gap-4 text-xs text-emerald-200">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-tea-500 inline-block ring-2 ring-amber-300"></span> Active Route Stop</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-pine-600 inline-block"></span> Optional Detour</span>
+          </div>
+        </div>
+
+        <!-- Responsive SVG Node Map -->
+        <div class="w-full overflow-x-auto bg-pine-950/70 rounded-xl p-3 border border-pine-700/40">
+          <svg id="circuit-svg" viewBox="0 0 920 250" class="w-full min-w-[680px] h-auto select-none">
+            <!-- Grid Elevation Lines -->
+            <line x1="20" y1="210" x2="900" y2="210" stroke="#1b4332" stroke-width="1" stroke-dasharray="4 4"/>
+            <text x="530" y="203" fill="#6ee7b7" font-size="10" opacity="0.65">PLAINS (122m — Siliguri / NJP / IXB)</text>
+            <line x1="20" y1="130" x2="900" y2="130" stroke="#1b4332" stroke-width="1" stroke-dasharray="4 4"/>
+            <text x="25" y="123" fill="#6ee7b7" font-size="10" opacity="0.65">MID-HILLS (1,450m — Kurseong / Mirik)</text>
+            <line x1="20" y1="50" x2="900" y2="50" stroke="#1b4332" stroke-width="1" stroke-dasharray="4 4"/>
+            <text x="25" y="43" fill="#fcd34d" font-size="10" opacity="0.75">HIGH HILLS (2,050m–2,590m — Ghoom / Darjeeling / Tiger Hill)</text>
+
+            <!-- Connecting Highways -->
+            <path d="M 80 195 L 210 195" stroke="#40916c" stroke-width="3.5" fill="none"/>
+            <path d="M 210 195 L 340 185" stroke="#40916c" stroke-width="3.5" fill="none"/>
+            <path d="M 210 195 Q 280 225 360 222" stroke="#2d6a4f" stroke-width="2.5" stroke-dasharray="5 3" fill="none"/>
+            <path d="M 340 185 Q 420 155 480 120" stroke="#40916c" stroke-width="3" fill="none"/>
+            <path d="M 340 185 Q 440 165 530 135" stroke="#d97706" stroke-width="3.5" fill="none"/>
+            <path d="M 480 120 Q 560 85 650 68" stroke="#40916c" stroke-width="3" fill="none"/>
+            <path d="M 530 135 L 650 68" stroke="#d97706" stroke-width="3.5" fill="none"/>
+            <path d="M 650 68 L 760 48" stroke="#d97706" stroke-width="4" fill="none"/>
+            <path d="M 760 48 L 865 78" stroke="#40916c" stroke-width="3" fill="none"/>
+
+            <!-- Highway Labels -->
+            <text x="415" y="176" fill="#fbbf24" font-size="9.5" font-weight="600">Rohini Rd / NH110</text>
+            <text x="380" y="142" fill="#a7f3d0" font-size="9.5">Dudhia–Mirik Rd</text>
+
+            <!-- Interactive Nodes Group (Populated/Updated via JS) -->
+            <g id="svg-nodes"></g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Day-by-Day Itinerary Cards -->
+      <div id="itinerary-output" class="space-y-5">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: DYNAMIC TRAVEL BUDGET ESTIMATOR (INR ₹)                        -->
+    <!-- ===================================================================== -->
+    <section id="panel-budget" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left Controls Column -->
+        <div class="lg:col-span-7 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-900/10 space-y-6">
+          <div>
+            <h2 class="font-display text-xl font-bold text-pine-900 flex items-center gap-2">
+              <i data-lucide="calculator" class="w-5 h-5 text-tea-500"></i>
+              Interactive North Bengal Budget Calculator (INR ₹)
+            </h2>
+            <p class="text-xs sm:text-sm text-pine-700/80 mt-0.5">
+              Realistic local rates for Siliguri cabs, shared Syndicate jeeps, hill homestays, and Darjeeling experiences.
+            </p>
+          </div>
+
+          <!-- Sliders: Travelers & Days -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 bg-pine-50/80 p-4 rounded-xl border border-emerald-900/10">
+            <div>
+              <div class="flex justify-between items-center mb-2">
+                <label class="text-xs font-bold uppercase tracking-wider text-pine-800">Travelers</label>
+                <span id="label-travelers" class="px-2.5 py-0.5 rounded-lg bg-pine-900 text-white text-xs font-bold">2 Guests</span>
+              </div>
+              <input type="range" id="budget-travelers" min="1" max="10" value="2" oninput="calculateBudget()" class="w-full" />
+              <div class="flex justify-between text-[10px] text-pine-700/70 mt-1">
+                <span>1 Solo</span><span>5 Group</span><span>10 Max</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between items-center mb-2">
+                <label class="text-xs font-bold uppercase tracking-wider text-pine-800">Duration (Days)</label>
+                <span id="label-days" class="px-2.5 py-0.5 rounded-lg bg-tea-500 text-white text-xs font-bold">3 Days</span>
+              </div>
+              <input type="range" id="budget-days" min="1" max="10" value="3" oninput="calculateBudget()" class="w-full" />
+              <div class="flex justify-between text-[10px] text-pine-700/70 mt-1">
+                <span>1 Day</span><span>5 Days</span><span>10 Days</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stay Category Selector -->
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-pine-800 mb-2">1. Accommodation Tier (Per Double Room / Night)</label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label class="cursor-pointer">
+                <input type="radio" name="stay-tier" value="1200" onchange="calculateBudget()" class="peer sr-only" />
+                <div class="p-3.5 rounded-xl border-2 border-emerald-900/10 peer-checked:border-pine-800 peer-checked:bg-pine-50 transition-all">
+                  <div class="font-bold text-sm text-pine-900">Budget Homestay</div>
+                  <div class="text-tea-600 font-extrabold text-sm mt-0.5">₹1,200 <span class="text-[11px] font-normal text-pine-700">/night</span></div>
+                  <p class="text-[11px] text-pine-700/75 mt-1">Cozy Lamahatta, Tinchuley or Siliguri stays</p>
+                </div>
+              </label>
+
+              <label class="cursor-pointer">
+                <input type="radio" name="stay-tier" value="2800" checked onchange="calculateBudget()" class="peer sr-only" />
+                <div class="p-3.5 rounded-xl border-2 border-emerald-900/10 peer-checked:border-pine-800 peer-checked:bg-pine-50 transition-all">
+                  <div class="font-bold text-sm text-pine-900">Standard Hill Hotel</div>
+                  <div class="text-tea-600 font-extrabold text-sm mt-0.5">₹2,800 <span class="text-[11px] font-normal text-pine-700">/night</span></div>
+                  <p class="text-[11px] text-pine-700/75 mt-1">3-star comfort near Mall Rd or Sevoke Rd</p>
+                </div>
+              </label>
+
+              <label class="cursor-pointer">
+                <input type="radio" name="stay-tier" value="6500" onchange="calculateBudget()" class="peer sr-only" />
+                <div class="p-3.5 rounded-xl border-2 border-emerald-900/10 peer-checked:border-pine-800 peer-checked:bg-pine-50 transition-all">
+                  <div class="font-bold text-sm text-pine-900">Heritage Tea Resort</div>
+                  <div class="text-tea-600 font-extrabold text-sm mt-0.5">₹6,500 <span class="text-[11px] font-normal text-pine-700">/night</span></div>
+                  <p class="text-[11px] text-pine-700/75 mt-1">Makaibari / Glenburn style colonial estates</p>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Transport Mode Selector -->
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-pine-800 mb-2">2. Local &amp; Hill Transport</label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label class="cursor-pointer">
+                <input type="radio" name="transport-tier" value="shared" onchange="calculateBudget()" class="peer sr-only" />
+                <div class="p-3.5 rounded-xl border-2 border-emerald-900/10 peer-checked:border-pine-800 peer-checked:bg-pine-50 transition-all">
+                  <div class="font-bold text-sm text-pine-900">Shared Jeep / Bus</div>
+                  <div class="text-tea-600 font-extrabold text-sm mt-0.5">₹450 <span class="text-[11px] font-normal text-pine-700">/person/day</span></div>
+                  <p class="text-[11px] text-pine-700/75 mt-1">Siliguri–Darjeeling Syndicate Sumos &amp; autos</p>
+                </div>
+              </label>
+
+              <label class="cursor-pointer">
+                <input type="radio" name="transport-tier" value="sedan" checked onchange="calculateBudget()" class="peer sr-only" />
+                <div class="p-3.5 rounded-xl border-2 border-emerald-900/10 peer-checked:border-pine-800 peer-checked:bg-pine-50 transition-all">
+                  <div class="font-bold text-sm text-pine-900">Hatchback / Sedan</div>
+                  <div class="text-tea-600 font-extrabold text-sm mt-0.5">₹3,200 <span class="text-[11px] font-normal text-pine-700">/cab/day</span></div>
+                  <p class="text-[11px] text-pine-700/75 mt-1">WagonR / Dzire private cab (up to 4 pax)</p>
+                </div>
+              </label>
+
+              <label class="cursor-pointer">
+                <input type="radio" name="transport-tier" value="suv" onchange="calculateBudget()" class="peer sr-only" />
+                <div class="p-3.5 rounded-xl border-2 border-emerald-900/10 peer-checked:border-pine-800 peer-checked:bg-pine-50 transition-all">
+                  <div class="font-bold text-sm text-pine-900">Innova / Xylo SUV</div>
+                  <div class="text-tea-600 font-extrabold text-sm mt-0.5">₹4,800 <span class="text-[11px] font-normal text-pine-700">/cab/day</span></div>
+                  <p class="text-[11px] text-pine-700/75 mt-1">Best for steep hill climbs (up to 7 pax)</p>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Food & Experiences -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-pine-800 mb-2">3. Daily Meals Tier</label>
+              <select id="meal-tier" onchange="calculateBudget()" class="w-full px-3.5 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm font-medium text-pine-900">
+                <option value="450">Local Eateries, Momos &amp; Thukpa (₹450/pax/day)</option>
+                <option value="950" selected>Mixed Heritage Cafes &amp; Restaurants (₹950/pax/day)</option>
+                <option value="1800">Fine Dining &amp; Tea Lounge Tasting (₹1,800/pax/day)</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-pine-800 mb-2">4. Signature Add-On Experiences</label>
+              <div class="space-y-2 pt-1">
+                <label class="flex items-center gap-2 text-xs font-medium text-pine-900 cursor-pointer">
+                  <input type="checkbox" id="addon-toytrain" checked onchange="calculateBudget()" class="rounded text-pine-800 focus:ring-pine-700 w-4 h-4" />
+                  <span>DHR Toy Train Joyride (₹1,500/pax)</span>
+                </label>
+                <label class="flex items-center gap-2 text-xs font-medium text-pine-900 cursor-pointer">
+                  <input type="checkbox" id="addon-safari" checked onchange="calculateBudget()" class="rounded text-pine-800 focus:ring-pine-700 w-4 h-4" />
+                  <span>Bengal Safari + Gajoldoba Boat (₹450/pax)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Summary & Visual Chart Column -->
+        <div class="lg:col-span-5 bg-pine-900 text-white rounded-2xl p-6 shadow-lg flex flex-col justify-between space-y-6">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Estimated Circuit Cost</span>
+            <div class="mt-2 flex items-baseline gap-2">
+              <span id="total-cost" class="font-display text-4xl sm:text-5xl font-extrabold text-white">₹25,520</span>
+              <span class="text-xs text-emerald-200/80">total estimate</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mt-4">
+              <div class="bg-pine-950/60 p-3.5 rounded-xl border border-pine-700/40">
+                <div class="text-xs text-emerald-200/75">Per Person</div>
+                <div id="per-person-cost" class="text-xl font-extrabold text-amber-400 mt-0.5">₹12,760</div>
+              </div>
+              <div class="bg-pine-950/60 p-3.5 rounded-xl border border-pine-700/40">
+                <div class="text-xs text-emerald-200/75">Daily Group Avg</div>
+                <div id="daily-avg-cost" class="text-xl font-extrabold text-emerald-300 mt-0.5">₹8,507</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive SVG Donut + Breakdown Bars -->
+          <div class="bg-pine-950/50 rounded-2xl p-4 border border-pine-700/40 space-y-4">
+            <div class="flex items-center gap-4">
+              <svg id="budget-donut" width="104" height="104" viewBox="0 0 104 104" class="shrink-0 -rotate-90">
+                <circle cx="52" cy="52" r="40" fill="none" stroke="#1b4332" stroke-width="14" />
+                <circle id="donut-stay" cx="52" cy="52" r="40" fill="none" stroke="#d97706" stroke-width="14" stroke-dasharray="0 251.3" />
+                <circle id="donut-transport" cx="52" cy="52" r="40" fill="none" stroke="#34d399" stroke-width="14" stroke-dasharray="0 251.3" />
+                <circle id="donut-food" cx="52" cy="52" r="40" fill="none" stroke="#60a5fa" stroke-width="14" stroke-dasharray="0 251.3" />
+                <circle id="donut-activities" cx="52" cy="52" r="40" fill="none" stroke="#f472b6" stroke-width="14" stroke-dasharray="0 251.3" />
+              </svg>
+
+              <div class="flex-1 space-y-2 text-xs">
+                <div class="flex justify-between items-center">
+                  <span class="flex items-center gap-1.5 text-emerald-100"><span class="w-2.5 h-2.5 rounded-full bg-tea-500"></span> Stay</span>
+                  <span id="val-stay" class="font-bold">₹5,600</span>
+                </div>
+                <div class="flex justify-between items-center">
+                  <span class="flex items-center gap-1.5 text-emerald-100"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Transport</span>
+                  <span id="val-transport" class="font-bold">₹9,600</span>
+                </div>
+                <div class="flex justify-between items-center">
+                  <span class="flex items-center gap-1.5 text-emerald-100"><span class="w-2.5 h-2.5 rounded-full bg-blue-400"></span> Food &amp; Tea</span>
+                  <span id="val-food" class="font-bold">₹5,700</span>
+                </div>
+                <div class="flex justify-between items-center">
+                  <span class="flex items-center gap-1.5 text-emerald-100"><span class="w-2.5 h-2.5 rounded-full bg-pink-400"></span> Entry &amp; Rides</span>
+                  <span id="val-activities" class="font-bold">₹4,620</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-pine-800/70 rounded-xl p-3.5 text-xs text-emerald-100/90 flex items-start gap-2.5 border border-pine-600/30">
+            <i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i>
+            <p id="budget-tip-text">
+              Tip: Booking a shared Syndicate Jeep from Siliguri Junction to Darjeeling costs ~₹250–₹300/seat vs. ₹3,200+ for a reserved cab.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: EMBEDDED SMART AI LOCAL ASSISTANT (GEMINI API)                 -->
+    <!-- ===================================================================== -->
+    <section id="panel-ai" class="tab-panel hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-emerald-900/10 overflow-hidden flex flex-col h-[660px]">
+        <!-- AI Header -->
+        <div class="bg-pine-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-pine-700/50">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-tea-500/20 border border-amber-400/40 flex items-center justify-center shrink-0">
+              <i data-lucide="sparkles" class="w-5 h-5 text-amber-400"></i>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="font-display font-bold text-base sm:text-lg">Ask Smart Hill Guide (AI Local Concierge)</h2>
+                <span id="ai-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">
+                  <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+                  <span>Preview AI Mode</span>
+                </span>
+              </div>
+              <p class="text-xs text-emerald-200/80 mt-0.5">Specialized in Siliguri 15 km loops, NJP/IXB transfers, Rohini Rd, Darjeeling &amp; offbeat weather tips</p>
+            </div>
+          </div>
+          <button onclick="resetChat()" class="self-start sm:self-center text-xs px-3 py-1.5 rounded-lg bg-pine-800 hover:bg-pine-700 text-emerald-100 border border-pine-600/40 transition-all shrink-0">
+            Clear Chat
+          </button>
+        </div>
+
+        <!-- Live Trip Context Pill Bar -->
+        <div class="bg-pine-950/5 px-4 py-2 border-b border-emerald-900/10 flex items-center justify-between gap-2 text-xs">
+          <span id="ai-context-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-emerald-900/15 text-pine-900 font-semibold shadow-sm">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-tea-500"></i>
+            <span>Context: From Siliguri Junction • 3 Days • 3 pinned places</span>
+          </span>
+          <span class="hidden sm:inline text-[11px] text-pine-700/75">AI automatically reads your active route &amp; pinned spots</span>
+        </div>
+
+        <!-- Quick Prompt Chips -->
+        <div class="bg-pine-50 px-4 py-2.5 border-b border-emerald-900/10 flex flex-wrap items-center gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-pine-700 shrink-0">Quick Prompts:</span>
+          <button onclick="sendQuickPrompt('Best 1-day Siliguri 15 km loop')" class="px-3 py-1.5 rounded-full bg-white hover:bg-tea-50 border border-emerald-900/15 text-xs font-medium text-pine-900 transition-all">
+            Best 1-day Siliguri 15 km loop
+          </button>
+          <button onclick="sendQuickPrompt('Rohini Road vs Hill Cart Road to Darjeeling')" class="px-3 py-1.5 rounded-full bg-white hover:bg-tea-50 border border-emerald-900/15 text-xs font-medium text-pine-900 transition-all">
+            Rohini Road vs Hill Cart Road to Darjeeling
+          </button>
+          <button onclick="sendQuickPrompt('Budget 3-day Darjeeling trip from NJP')" class="px-3 py-1.5 rounded-full bg-white hover:bg-tea-50 border border-emerald-900/15 text-xs font-medium text-pine-900 transition-all">
+            Budget 3-day Darjeeling trip from NJP
+          </button>
+          <button onclick="sendQuickPrompt('Monsoon-safe places near Siliguri')" class="px-3 py-1.5 rounded-full bg-white hover:bg-tea-50 border border-emerald-900/15 text-xs font-medium text-pine-900 transition-all">
+            Monsoon-safe places near Siliguri
+          </button>
+        </div>
+
+        <!-- Chat Messages Area -->
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-5 space-y-4 bg-mist">
+          <!-- Initial Welcome Message -->
+          <div class="flex items-start gap-3 max-w-3xl">
+            <div class="w-8 h-8 rounded-lg bg-pine-900 text-amber-400 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+              AI
+            </div>
+            <div class="bg-white rounded-2xl rounded-tl-none p-4 shadow-sm border border-emerald-900/10 text-sm text-pine-900 leading-relaxed space-y-2">
+              <p class="font-semibold text-pine-900">Namaste! Welcome to your Siliguri &amp; Darjeeling Local Travel Guide.</p>
+              <p>
+                Whether you have a 4-hour layover near <strong>NJP / Bagdogra</strong> and want to explore <strong>Bengal Safari, Salugara Monastery, or Sukna Forest</strong> within 15 km, or you're planning a multi-day climb to <strong>Mirik, Kurseong, Darjeeling, and Lamahatta</strong>, ask me anything!
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat Input Form -->
+        <form onsubmit="handleChatSubmit(event)" class="p-4 bg-white border-t border-emerald-900/10 flex items-center gap-3">
+          <input
+            type="text"
+            id="ai-input"
+            placeholder="Ask about cab fares, Tiger Hill sunrise timings, permits, or custom 10-15 km local plans..."
+            class="flex-1 px-4 py-3 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm text-pine-900 placeholder-pine-700/50 focus:outline-none focus:ring-2 focus:ring-pine-700 focus:bg-white"
+          />
+          <button
+            type="submit"
+            id="ai-send-btn"
+            class="px-5 py-3 rounded-xl bg-pine-900 hover:bg-pine-800 text-white text-sm font-semibold flex items-center gap-2 shadow-sm transition-all disabled:opacity-50"
+          >
+            <span>Ask Guide</span>
+            <i data-lucide="send" class="w-4 h-4 text-amber-400"></i>
+          </button>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-pine-950 text-emerald-200/75 border-t border-pine-800/60 mt-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="font-display font-bold text-white">Mist &amp; Pine</span>
+        <span>• Curated Siliguri (10–15 km), Foothills &amp; Darjeeling Himalayan Travel Planner</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-4">
+        <span>Emergency Tourist Helpline (WB): 1800-212-1655</span>
+        <span>• Best Seasons: Oct–Dec &amp; Mar–May</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- AUTHENTICATION MODAL (LOG IN & CREATE ACCOUNT)                        -->
+  <!-- ===================================================================== -->
+  <div id="auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-pine-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-emerald-900/15 overflow-hidden animate-[fadeSlide_0.2s_ease-out]">
+      <!-- Modal Header -->
+      <div class="bg-pine-900 text-white px-6 py-5 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-tea-500 flex items-center justify-center font-bold shadow">
+            <i data-lucide="user-check" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h3 id="auth-modal-title" class="font-display font-bold text-lg leading-tight">Welcome Back</h3>
+            <p id="auth-modal-subtitle" class="text-xs text-emerald-200/80">Sign in to access your saved Siliguri &amp; Darjeeling trips</p>
+          </div>
+        </div>
+        <button onclick="closeAuthModal()" class="p-1.5 rounded-lg bg-pine-800/80 hover:bg-pine-700 text-emerald-100 transition-colors">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Mode Switch Tabs -->
+      <div class="grid grid-cols-2 bg-pine-50 p-1.5 mx-6 mt-5 rounded-xl border border-emerald-900/10">
+        <button type="button" id="tab-login-btn" onclick="switchAuthMode('login')" class="py-2 rounded-lg text-xs font-bold bg-white text-pine-900 shadow-sm transition-all">
+          Log In
+        </button>
+        <button type="button" id="tab-signup-btn" onclick="switchAuthMode('signup')" class="py-2 rounded-lg text-xs font-bold text-pine-700 hover:text-pine-900 transition-all">
+          Create Account
+        </button>
+      </div>
+
+      <!-- Backend Connection Status Pill -->
+      <div class="mx-6 mt-3 flex justify-center">
+        <span id="auth-backend-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span>Preview Mode (Browser Storage)</span>
+        </span>
+      </div>
+
+      <!-- Error Alert Box -->
+      <div id="auth-error-box" class="hidden mx-6 mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+        <i data-lucide="alert-circle" class="w-4 h-4 text-red-500 shrink-0 mt-0.5"></i>
+        <span id="auth-error-text">Invalid email or password.</span>
+      </div>
+
+      <!-- Success Alert Box -->
+      <div id="auth-success-box" class="hidden mx-6 mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+        <span id="auth-success-text">Account created successfully!</span>
+      </div>
+
+      <!-- Auth Form -->
+      <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="p-6 space-y-4">
+        <!-- Full Name (Create Account only) -->
+        <div id="auth-name-group" class="hidden">
+          <label class="block text-xs font-bold uppercase tracking-wider text-pine-800 mb-1">Full Name</label>
+          <div class="relative">
+            <i data-lucide="user" class="w-4 h-4 text-pine-700/50 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="auth-name" placeholder="e.g., Rohan Sharma" class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700 focus:bg-white" />
+          </div>
+        </div>
+
+        <!-- Email -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-pine-800 mb-1">Email Address</label>
+          <div class="relative">
+            <i data-lucide="mail" class="w-4 h-4 text-pine-700/50 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="email" id="auth-email" required placeholder="you@example.com" class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700 focus:bg-white" />
+          </div>
+        </div>
+
+        <!-- Password -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-pine-800 mb-1">Password</label>
+          <div class="relative">
+            <i data-lucide="lock" class="w-4 h-4 text-pine-700/50 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="password" id="auth-password" required minlength="4" placeholder="At least 4 characters" class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700 focus:bg-white" />
+            <button type="button" onclick="togglePasswordVisibility('auth-password', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-pine-700/60 hover:text-pine-900">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Confirm Password (Create Account only) -->
+        <div id="auth-confirm-group" class="hidden">
+          <label class="block text-xs font-bold uppercase tracking-wider text-pine-800 mb-1">Confirm Password</label>
+          <div class="relative">
+            <i data-lucide="shield-check" class="w-4 h-4 text-pine-700/50 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="password" id="auth-confirm-password" minlength="4" placeholder="Re-enter your password" class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-pine-50 border border-emerald-900/15 text-sm text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700 focus:bg-white" />
+          </div>
+        </div>
+
+        <button type="submit" id="auth-submit-btn" class="w-full py-3 rounded-xl bg-pine-900 hover:bg-pine-800 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2">
+          <span id="auth-submit-text">Log In to My Account</span>
+          <i data-lucide="arrow-right" class="w-4 h-4 text-amber-400"></i>
+        </button>
+
+        <div class="relative flex py-1 items-center">
+          <div class="flex-grow border-t border-emerald-900/10"></div>
+          <span class="flex-shrink mx-3 text-[11px] font-semibold text-pine-700/60 uppercase">or instant access</span>
+          <div class="flex-grow border-t border-emerald-900/10"></div>
+        </div>
+
+        <button type="button" onclick="handleDemoLogin()" class="w-full py-2.5 rounded-xl bg-tea-50 hover:bg-tea-100 text-tea-600 border border-tea-500/30 font-bold text-xs transition-all flex items-center justify-center gap-2">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>1-Click Demo Login (Explore Saved Trips)</span>
+        </button>
+
+        <p class="text-[11px] text-center text-pine-700/75">
+          Works 100% offline &amp; online — saves your accounts &amp; custom Siliguri–Darjeeling trips locally.
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SAVED TRIPS MODAL (VIEW, LOAD & DELETE SAVED ITINERARIES)             -->
+  <!-- ===================================================================== -->
+  <div id="saved-trips-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-pine-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-emerald-900/15 overflow-hidden animate-[fadeSlide_0.2s_ease-out]">
+      <div class="bg-pine-900 text-white px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-tea-500 flex items-center justify-center font-bold shadow">
+            <i data-lucide="folder-heart" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-lg leading-tight">My Saved Trips</h3>
+            <p class="text-xs text-emerald-200/80">Load or manage your saved Siliguri &amp; Darjeeling plans</p>
+          </div>
+        </div>
+        <button onclick="closeSavedTripsModal()" class="p-1.5 rounded-lg bg-pine-800/80 hover:bg-pine-700 text-emerald-100 transition-colors">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Backend Connection Status Pill -->
+      <div class="px-4 py-2 bg-white border-b border-emerald-900/10 flex items-center justify-between">
+        <span class="text-[11px] font-semibold text-pine-700/80">Storage Engine:</span>
+        <span id="trips-backend-status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span>Preview Mode (Browser Storage)</span>
+        </span>
+      </div>
+
+      <!-- Save Current Trip Quick Bar -->
+      <form onsubmit="handleNamedTripSave(event)" class="p-4 bg-pine-50 border-b border-emerald-900/10 flex items-center gap-2">
+        <input
+          type="text"
+          id="new-trip-name-input"
+          placeholder="Name current trip (e.g., Weekend Darjeeling &amp; Mirik)..."
+          class="flex-1 px-3.5 py-2 rounded-xl bg-white border border-emerald-900/15 text-xs sm:text-sm text-pine-900 focus:outline-none focus:ring-2 focus:ring-pine-700"
+        />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-pine-900 hover:bg-pine-800 text-white text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-sm">
+          <i data-lucide="plus" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Save Current</span>
+        </button>
+      </form>
+
+      <!-- Saved Trips List -->
+      <div id="saved-trips-list" class="p-5 max-h-80 overflow-y-auto space-y-3 bg-mist">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Scripts -->
+  <script src="static/js/data.js"></script>
+  <script src="static/js/auth.js"></script>
+  <script src="static/js/app.js"></script>
+</body>
+</html>
