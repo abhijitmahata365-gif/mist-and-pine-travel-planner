@@ -11,6 +11,7 @@ How to run:
   4. Open in browser:      http://localhost:8080
 """
 
+import contextlib
 import json
 import os
 import secrets
@@ -31,7 +32,7 @@ DB_PATH = "/tmp/travel_planner.db" if IS_VERCEL else os.path.join(BASE_DIR, "tra
 
 
 def load_dotenv_key(key_name="GEMINI_API_KEY"):
-    """Read GEMINI_API_KEY from environment or a local .env file."""
+    """Read a secret/config key from environment or a local .env file."""
     val = os.environ.get(key_name, "").strip()
     if val:
         return val
@@ -46,6 +47,17 @@ def load_dotenv_key(key_name="GEMINI_API_KEY"):
                 if k.strip() == key_name:
                     return v.strip().strip('"').strip("'")
     return ""
+
+
+DATABASE_URL = load_dotenv_key("DATABASE_URL") or load_dotenv_key("POSTGRES_URL")
+USE_POSTGRES = bool(DATABASE_URL)
+
+if USE_POSTGRES:
+    import psycopg
+    from psycopg.rows import dict_row
+    INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
+else:
+    INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
 
 
 # Serve only the dedicated static/ folder so .env, .secret_key, and SQLite DB are never exposed
@@ -70,43 +82,81 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 
+_db_init_lock = threading.Lock()
+_db_initialized = False
+
+
+def sql_query(query):
+    """Translate '?' placeholders to '%s' when running on Postgres."""
+    return query.replace("?", "%s") if USE_POSTGRES else query
+
+
+@contextlib.contextmanager
 def get_db():
-    """Open a SQLite connection with dictionary-style row access."""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    """Open a Postgres (Neon) or SQLite connection with dictionary-style rows and close cleanly."""
+    if USE_POSTGRES:
+        conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+    else:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def ensure_db_initialized():
+    """Create the users and trips tables once per process if they do not exist yet."""
+    global _db_initialized
+    if _db_initialized:
+        return
+    with _db_init_lock:
+        if _db_initialized:
+            return
+        id_col = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        with get_db() as conn:
+            conn.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS users (
+                    id {id_col},
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS trips (
+                    id {id_col},
+                    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                    trip_name TEXT NOT NULL,
+                    start_hub TEXT NOT NULL,
+                    duration_days INTEGER NOT NULL,
+                    destinations TEXT NOT NULL,
+                    budget TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.commit()
+        _db_initialized = True
 
 
 def init_db():
-    """Create the users and trips tables if they do not exist yet."""
-    with get_db() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                email TEXT NOT NULL UNIQUE,
-                password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS trips (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                trip_name TEXT NOT NULL,
-                start_hub TEXT NOT NULL,
-                duration_days INTEGER NOT NULL,
-                destinations TEXT NOT NULL,
-                budget TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-            )
-            """
-        )
-        conn.commit()
+    """Initialize database tables explicitly."""
+    ensure_db_initialized()
+
+
+def insert_returning_id(conn, query, params):
+    """Execute an INSERT query and return the created primary-key id."""
+    if USE_POSTGRES:
+        cur = conn.execute(sql_query(query + " RETURNING id"), params)
+        row = cur.fetchone()
+        return row["id"]
+    cur = conn.execute(query, params)
+    return cur.lastrowid
 
 
 # ---------------------------------------------------------------------------
@@ -123,10 +173,11 @@ def serve_index():
 @app.route("/api/health", methods=["GET"])
 def api_health():
     api_key = load_dotenv_key("GEMINI_API_KEY")
+    db_mode = "postgres" if USE_POSTGRES else ("browser" if IS_VERCEL else "sqlite")
     return jsonify(
         {
             "status": "ok",
-            "database": "browser" if IS_VERCEL else "sqlite",
+            "database": db_mode,
             "ai_configured": bool(api_key),
         }
     ), 200
@@ -237,9 +288,10 @@ def api_me():
     if not user_id:
         return jsonify({"user": None}), 200
 
+    ensure_db_initialized()
     with get_db() as conn:
         row = conn.execute(
-            "SELECT id, name, email FROM users WHERE id = ?", (user_id,)
+            sql_query("SELECT id, name, email FROM users WHERE id = ?"), (user_id,)
         ).fetchone()
 
     if not row:
@@ -265,16 +317,17 @@ def api_register():
 
     password_hash = generate_password_hash(password)
     created_at = datetime.now().strftime("%d %b %Y, %I:%M %p")
+    ensure_db_initialized()
 
     try:
         with get_db() as conn:
-            cur = conn.execute(
+            user_id = insert_returning_id(
+                conn,
                 "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
                 (name, email, password_hash, created_at),
             )
             conn.commit()
-            user_id = cur.lastrowid
-    except sqlite3.IntegrityError:
+    except INTEGRITY_ERRORS:
         return jsonify({"error": "An account with this email already exists."}), 409
 
     session["user_id"] = user_id
@@ -290,9 +343,10 @@ def api_login():
     if not email or not password:
         return jsonify({"error": "Email and password are required."}), 400
 
+    ensure_db_initialized()
     with get_db() as conn:
         row = conn.execute(
-            "SELECT id, name, email, password_hash FROM users WHERE email = ?",
+            sql_query("SELECT id, name, email, password_hash FROM users WHERE email = ?"),
             (email,),
         ).fetchone()
 
@@ -320,14 +374,17 @@ def api_get_trips():
     if not user_id:
         return jsonify({"error": "Please log in first."}), 401
 
+    ensure_db_initialized()
     with get_db() as conn:
         rows = conn.execute(
-            """
-            SELECT id, trip_name, start_hub, duration_days, destinations, budget, created_at
-            FROM trips
-            WHERE user_id = ?
-            ORDER BY id DESC
-            """,
+            sql_query(
+                """
+                SELECT id, trip_name, start_hub, duration_days, destinations, budget, created_at
+                FROM trips
+                WHERE user_id = ?
+                ORDER BY id DESC
+                """
+            ),
             (user_id,),
         ).fetchall()
 
@@ -381,8 +438,10 @@ def api_create_trip():
     budget = data.get("budget") if isinstance(data.get("budget"), dict) else {}
     created_at = datetime.now().strftime("%d %b %Y")
 
+    ensure_db_initialized()
     with get_db() as conn:
-        cur = conn.execute(
+        trip_id = insert_returning_id(
+            conn,
             """
             INSERT INTO trips (user_id, trip_name, start_hub, duration_days, destinations, budget, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -398,7 +457,6 @@ def api_create_trip():
             ),
         )
         conn.commit()
-        trip_id = cur.lastrowid
 
     trip = {
         "id": trip_id,
@@ -418,9 +476,10 @@ def api_delete_trip(trip_id):
     if not user_id:
         return jsonify({"error": "Please log in first."}), 401
 
+    ensure_db_initialized()
     with get_db() as conn:
         cur = conn.execute(
-            "DELETE FROM trips WHERE id = ? AND user_id = ?", (trip_id, user_id)
+            sql_query("DELETE FROM trips WHERE id = ? AND user_id = ?"), (trip_id, user_id)
         )
         conn.commit()
         if cur.rowcount == 0:

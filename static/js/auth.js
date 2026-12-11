@@ -3,12 +3,20 @@
 // ============================================================================
 const USERS_STORAGE_KEY = 'mist_pine_users';
 const SESSION_STORAGE_KEY = 'mist_pine_session';
-let BACKEND_MODE = 'local'; // 'sqlite' when local Flask SQLite is active, 'local' otherwise
+let BACKEND_MODE = 'local'; // 'sqlite' | 'postgres' | 'local'
 let AI_BACKEND_AVAILABLE = false; // true when /api/health is reachable (PC server or Vercel)
 let AI_CONFIGURED = false;
 let currentUser = null;
 let currentTrips = [];
 let authMode = 'login';
+
+function isServerDatabaseMode() {
+  return BACKEND_MODE === 'sqlite' || BACKEND_MODE === 'postgres';
+}
+
+function getDatabaseLabel() {
+  return BACKEND_MODE === 'postgres' ? 'Neon Cloud Postgres' : 'PC SQLite DB';
+}
 
 const DEMO_SAMPLE_TRIPS = [
   {
@@ -68,11 +76,14 @@ function saveStoredUsers(usersObj) {
 }
 
 function updateBackendStatusPills() {
-  const isSqlite = BACKEND_MODE === 'sqlite';
-  const pillHtml = isSqlite
-    ? '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Connected to PC SQLite Database</span>'
+  const isServerDb = isServerDatabaseMode();
+  const dbText = BACKEND_MODE === 'postgres'
+    ? 'Connected to Neon Cloud Postgres'
+    : 'Connected to PC SQLite Database';
+  const pillHtml = isServerDb
+    ? `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>${dbText}</span>`
     : '<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Preview Mode (Browser Storage)</span>';
-  const pillClasses = isSqlite
+  const pillClasses = isServerDb
     ? 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200'
     : 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200';
 
@@ -117,7 +128,7 @@ async function checkBackendHealth() {
       const data = await res.json();
       if (data && (data.status === 'ok' || data.ok === true)) {
         AI_BACKEND_AVAILABLE = true;
-        BACKEND_MODE = data.database === 'sqlite' ? 'sqlite' : 'local';
+        BACKEND_MODE = (data.database === 'postgres' || data.database === 'sqlite') ? data.database : 'local';
         AI_CONFIGURED = Boolean(data.ai_configured);
         updateBackendStatusPills();
         return true;
@@ -149,7 +160,7 @@ async function fetchServerTrips() {
 async function initLocalAuth() {
   await checkBackendHealth();
 
-  if (BACKEND_MODE === 'sqlite') {
+  if (isServerDatabaseMode()) {
     try {
       const res = await fetch('/api/me');
       if (res.ok) {
@@ -162,7 +173,7 @@ async function initLocalAuth() {
         }
       }
     } catch (e) {
-      console.warn('Could not restore SQLite session:', e);
+      console.warn('Could not restore server session:', e);
     }
     currentUser = null;
     currentTrips = [];
@@ -201,7 +212,7 @@ function updateAuthHeaderUI(user) {
     const name = user.name || user.email.split('@')[0];
     document.getElementById('user-display-name').textContent = name;
     document.getElementById('user-avatar-initials').textContent = name.charAt(0).toUpperCase();
-    const savedCount = BACKEND_MODE === 'sqlite'
+    const savedCount = isServerDatabaseMode()
       ? currentTrips.length
       : (Array.isArray(user.savedTrips) ? user.savedTrips.length : 0);
     document.getElementById('saved-trips-count').textContent = savedCount;
@@ -307,7 +318,7 @@ async function handleAuthSubmit(e) {
       return;
     }
 
-    if (BACKEND_MODE === 'sqlite') {
+    if (isServerDatabaseMode()) {
       try {
         const res = await fetch('/api/register', {
           method: 'POST',
@@ -321,7 +332,7 @@ async function handleAuthSubmit(e) {
         }
         currentUser = data.user;
         currentTrips = [];
-        showAuthSuccess(`Welcome aboard, ${currentUser.name}! Saved to PC SQLite database.`);
+        showAuthSuccess(`Welcome aboard, ${currentUser.name}! Saved to ${getDatabaseLabel()}.`);
         updateAuthHeaderUI(currentUser);
         document.getElementById('auth-form').reset();
         setTimeout(() => {
@@ -364,7 +375,7 @@ async function handleAuthSubmit(e) {
       }
     }, 650);
   } else {
-    if (BACKEND_MODE === 'sqlite') {
+    if (isServerDatabaseMode()) {
       try {
         const res = await fetch('/api/login', {
           method: 'POST',
@@ -429,7 +440,7 @@ async function seedSqliteDemoTrips() {
 async function handleDemoLogin() {
   const demoEmail = 'traveler@mistandpine.in';
 
-  if (BACKEND_MODE === 'sqlite') {
+  if (isServerDatabaseMode()) {
     try {
       let isNewDemoUser = false;
       let res = await fetch('/api/login', {
@@ -455,13 +466,13 @@ async function handleDemoLogin() {
         updateAuthHeaderUI(currentUser);
         closeAuthModal();
         if (typeof showToast === 'function') {
-          showToast('Signed in with Demo Account (SQLite)! Click "Saved Trips" to load sample circuits.');
+          showToast(`Signed in with Demo Account (${getDatabaseLabel()})! Click "Saved Trips" to load sample circuits.`);
         }
       } else {
         showAuthError(data.error || 'Could not sign in with demo account.');
       }
     } catch (e) {
-      showAuthError('Could not connect to PC server for demo login.');
+      showAuthError('Could not connect to server for demo login.');
     }
     return;
   }
@@ -487,7 +498,7 @@ async function handleDemoLogin() {
 }
 
 async function handleSignOut() {
-  if (BACKEND_MODE === 'sqlite') {
+  if (isServerDatabaseMode()) {
     try {
       await fetch('/api/logout', { method: 'POST' });
     } catch (e) {
@@ -542,7 +553,7 @@ async function saveTripToAccount(customName = '') {
 
   const payload = buildCurrentTripPayload(customName);
 
-  if (BACKEND_MODE === 'sqlite') {
+  if (isServerDatabaseMode()) {
     try {
       const res = await fetch('/api/trips', {
         method: 'POST',
@@ -553,7 +564,7 @@ async function saveTripToAccount(customName = '') {
       if (res.ok && data.trip) {
         currentTrips.unshift(data.trip);
         updateAuthHeaderUI(currentUser);
-        if (typeof showToast === 'function') showToast(`Saved "${data.trip.title || payload.title}" to PC SQLite DB!`);
+        if (typeof showToast === 'function') showToast(`Saved "${data.trip.title || payload.title}" to ${getDatabaseLabel()}!`);
       } else {
         if (typeof showToast === 'function') showToast(data.error || 'Could not save trip.', 'info');
       }
@@ -602,7 +613,7 @@ async function openSavedTripsModal() {
     return;
   }
   updateBackendStatusPills();
-  if (BACKEND_MODE === 'sqlite') {
+  if (isServerDatabaseMode()) {
     await fetchServerTrips();
   }
   renderSavedTripsList();
@@ -620,7 +631,7 @@ function closeSavedTripsModal() {
 
 function renderSavedTripsList() {
   const listEl = document.getElementById('saved-trips-list');
-  const trips = BACKEND_MODE === 'sqlite'
+  const trips = isServerDatabaseMode()
     ? currentTrips
     : ((currentUser && Array.isArray(currentUser.savedTrips)) ? currentUser.savedTrips : []);
 
@@ -703,7 +714,7 @@ function setSelectValueSafely(selectEl, targetValue, fallbackNumericMatch = fals
 }
 
 function loadSavedTripById(tripId) {
-  const trips = BACKEND_MODE === 'sqlite'
+  const trips = isServerDatabaseMode()
     ? currentTrips
     : ((currentUser && Array.isArray(currentUser.savedTrips)) ? currentUser.savedTrips : []);
   const trip = trips.find(t => String(t.id) === String(tripId));
@@ -767,14 +778,14 @@ function loadSavedTripById(tripId) {
 async function deleteSavedTripById(tripId) {
   if (!currentUser) return;
 
-  if (BACKEND_MODE === 'sqlite') {
+  if (isServerDatabaseMode()) {
     try {
       const res = await fetch(`/api/trips/${encodeURIComponent(tripId)}`, { method: 'DELETE' });
       if (res.ok) {
         currentTrips = currentTrips.filter(t => String(t.id) !== String(tripId));
         updateAuthHeaderUI(currentUser);
         renderSavedTripsList();
-        if (typeof showToast === 'function') showToast('Saved trip deleted from SQLite DB.', 'info');
+        if (typeof showToast === 'function') showToast(`Saved trip deleted from ${getDatabaseLabel()}.`, 'info');
       } else {
         if (typeof showToast === 'function') showToast('Could not delete trip.', 'info');
       }
