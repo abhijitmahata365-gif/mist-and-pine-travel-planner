@@ -14,16 +14,20 @@ How to run:
 import json
 import os
 import secrets
+import socket
 import sqlite3
+import threading
 import urllib.error
 import urllib.request
+import webbrowser
 from datetime import datetime
 from flask import Flask, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
-DB_PATH = os.path.join(BASE_DIR, "travel_planner.db")
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+DB_PATH = "/tmp/travel_planner.db" if IS_VERCEL else os.path.join(BASE_DIR, "travel_planner.db")
 
 
 def load_dotenv_key(key_name="GEMINI_API_KEY"):
@@ -46,15 +50,21 @@ def load_dotenv_key(key_name="GEMINI_API_KEY"):
 
 # Serve only the dedicated static/ folder so .env, .secret_key, and SQLite DB are never exposed
 app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="/static")
-# Persistent secret key so user login cookies survive server restarts
-SECRET_KEY_PATH = os.path.join(BASE_DIR, ".secret_key")
-if os.path.exists(SECRET_KEY_PATH):
+# Persistent secret key (uses env var on cloud/Vercel, or local .secret_key on PC)
+env_secret = os.environ.get("FLASK_SECRET_KEY", "").strip()
+SECRET_KEY_PATH = "/tmp/.secret_key" if IS_VERCEL else os.path.join(BASE_DIR, ".secret_key")
+if env_secret:
+    app.secret_key = env_secret
+elif os.path.exists(SECRET_KEY_PATH):
     with open(SECRET_KEY_PATH, "r", encoding="utf-8") as f:
         app.secret_key = f.read().strip()
 else:
     app.secret_key = secrets.token_hex(32)
-    with open(SECRET_KEY_PATH, "w", encoding="utf-8") as f:
-        f.write(app.secret_key)
+    try:
+        with open(SECRET_KEY_PATH, "w", encoding="utf-8") as f:
+            f.write(app.secret_key)
+    except OSError:
+        pass
 
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -116,7 +126,7 @@ def api_health():
     return jsonify(
         {
             "status": "ok",
-            "database": "sqlite",
+            "database": "browser" if IS_VERCEL else "sqlite",
             "ai_configured": bool(api_key),
         }
     ), 200
@@ -419,15 +429,62 @@ def api_delete_trip(trip_id):
     return jsonify({"ok": True}), 200
 
 
+def is_port_in_use(host, port):
+    """Return True if a TCP service is already listening on (host, port)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex((host, port)) == 0
+
+
+def is_our_server_running(host, port):
+    """Return True if Mist & Pine is already serving /api/health on (host, port)."""
+    try:
+        with urllib.request.urlopen(f"http://{host}:{port}/api/health", timeout=1.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return resp.status == 200 and data.get("status") == "ok"
+    except Exception:
+        return False
+
+
+def find_available_port(host, start_port, max_tries=10):
+    """Find the first free TCP port starting at start_port."""
+    for p in range(start_port, start_port + max_tries):
+        if not is_port_in_use(host, p):
+            return p
+    return start_port
+
+
 if __name__ == "__main__":
     init_db()
     ai_status = "Configured" if load_dotenv_key("GEMINI_API_KEY") else "Not set (add GEMINI_API_KEY to .env)"
     host = os.environ.get("HOST", "127.0.0.1")
-    port = int(os.environ.get("PORT", 8080))
+    requested_port = int(os.environ.get("PORT", 8080))
+    open_browser = os.environ.get("NO_BROWSER", "").strip() not in ("1", "true", "yes")
+
+    if is_port_in_use(host, requested_port):
+        if is_our_server_running(host, requested_port):
+            url = f"http://localhost:{requested_port}"
+            print("=" * 60)
+            print(" Mist & Pine — Server is already running!")
+            print(f" Local URL       : {url}")
+            print("=" * 60)
+            if open_browser:
+                webbrowser.open(url)
+            raise SystemExit(0)
+        port = find_available_port(host, requested_port + 1)
+        print(f"Port {requested_port} is busy with another app; switching to port {port}.")
+    else:
+        port = requested_port
+
+    url = f"http://localhost:{port}"
     print("=" * 60)
     print(" Mist & Pine — Travel Planner Server Running!")
     print(f" SQLite Database : {DB_PATH}")
     print(f" Gemini AI Key   : {ai_status}")
-    print(f" Local URL       : http://localhost:{port}")
+    print(f" Local URL       : {url}")
     print("=" * 60)
+
+    if open_browser:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+
     app.run(host=host, port=port, debug=False)

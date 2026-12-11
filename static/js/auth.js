@@ -3,7 +3,8 @@
 // ============================================================================
 const USERS_STORAGE_KEY = 'mist_pine_users';
 const SESSION_STORAGE_KEY = 'mist_pine_session';
-let BACKEND_MODE = 'local'; // 'sqlite' when Flask server is reachable, 'local' otherwise
+let BACKEND_MODE = 'local'; // 'sqlite' when local Flask SQLite is active, 'local' otherwise
+let AI_BACKEND_AVAILABLE = false; // true when /api/health is reachable (PC server or Vercel)
 let AI_CONFIGURED = false;
 let currentUser = null;
 let currentTrips = [];
@@ -85,12 +86,12 @@ function updateBackendStatusPills() {
 
   const aiBadge = document.getElementById('ai-status-badge');
   if (aiBadge) {
-    if (isSqlite && AI_CONFIGURED) {
+    if (AI_BACKEND_AVAILABLE && AI_CONFIGURED) {
       aiBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40';
-      aiBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Live Gemini AI Connected (via PC Server)</span>';
-    } else if (isSqlite && !AI_CONFIGURED) {
+      aiBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Live Gemini AI Connected</span>';
+    } else if (AI_BACKEND_AVAILABLE && !AI_CONFIGURED) {
       aiBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40';
-      aiBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Setup Needed: Add GEMINI_API_KEY in .env</span>';
+      aiBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Setup Needed: Add GEMINI_API_KEY</span>';
     } else {
       aiBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40';
       aiBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-indigo-400"></span><span>Preview AI Mode</span>';
@@ -101,6 +102,7 @@ function updateBackendStatusPills() {
 async function checkBackendHealth() {
   if (window.location.protocol === 'file:') {
     BACKEND_MODE = 'local';
+    AI_BACKEND_AVAILABLE = false;
     AI_CONFIGURED = false;
     updateBackendStatusPills();
     return false;
@@ -114,7 +116,8 @@ async function checkBackendHealth() {
     if (res.ok) {
       const data = await res.json();
       if (data && (data.status === 'ok' || data.ok === true)) {
-        BACKEND_MODE = 'sqlite';
+        AI_BACKEND_AVAILABLE = true;
+        BACKEND_MODE = data.database === 'sqlite' ? 'sqlite' : 'local';
         AI_CONFIGURED = Boolean(data.ai_configured);
         updateBackendStatusPills();
         return true;
@@ -124,6 +127,7 @@ async function checkBackendHealth() {
     clearTimeout(timeoutId);
   }
   BACKEND_MODE = 'local';
+  AI_BACKEND_AVAILABLE = false;
   AI_CONFIGURED = false;
   updateBackendStatusPills();
   return false;

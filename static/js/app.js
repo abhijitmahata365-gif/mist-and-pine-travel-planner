@@ -758,7 +758,7 @@ async function handleChatSubmit(e) {
   sendBtn.disabled = true;
 
   try {
-    if (BACKEND_MODE === 'sqlite') {
+    if (AI_BACKEND_AVAILABLE) {
       const res = await fetch('/api/ai-guide', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
